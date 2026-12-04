@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>パステル ブロック崩し Ver2</title>
+  <style>
+    /* ==========================================
+       ベーススタイル：パステル・ドット絵デジタル手帳風
+       ========================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      background-color: #f4ebff;
+      background-image:
+        radial-gradient(#e4d2fa 1.5px, transparent 1.5px),
+        radial-gradient(#ffe3ef 1.5px, #f7f0ff 1.5px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      color: #4a3447;
+      font-family: 'Courier New', 'Hiragino Maru Gothic ProN', 'Rounded Mplus 1c', 'Meiryo', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding: 12px;
+    }
+
+    /* ゲーム画面＋スマホ操作ボタンをまとめるラッパー */
+    #game-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: 400px;
+      max-width: 100%;
+    }
+
+    /* 400x600の携帯ゲーム機風コンテナ */
+    #game-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 400 / 600;
+      max-height: calc(100vh - 92px);
+      background-color: #fff6e8;
+      border: 4px solid #4a3447;
+      border-radius: 16px;
+      box-shadow:
+        0 8px 0 #d3b3f6,
+        0 12px 24px rgba(74, 52, 71, 0.22);
+      overflow: hidden;
+    }
+
+    /* 描画用Canvas（ドット絵をくっきり表示） */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      touch-action: none;
+    }
+
+    /* ==========================================
+       上部HUD（ミント背景＋ラベンダー市松ボーダー）
+       ========================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 52px;
+      padding: 0 10px 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: #e2f6ec;
+      z-index: 10;
+    }
+
+    /* イラスト上部のラベンダー市松模様ボーダーを再現 */
+    #hud::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 8px;
+      background-image:
+        linear-gradient(45deg, #d3b3f6 25%, transparent 25%),
+        linear-gradient(-45deg, #d3b3f6 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #d3b3f6 75%),
+        linear-gradient(-45deg, transparent 75%, #d3b3f6 75%);
+      background-size: 8px 8px;
+      background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+      background-color: #f2e5ff;
+      border-top: 2px solid #4a3447;
+      border-bottom: 2px solid #4a3447;
+    }
+
+    .hud-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .heart-icons {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .heart-svg {
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .heart-svg.lost {
+      opacity: 0.22;
+      filter: grayscale(100%);
+      transform: scale(0.88);
+    }
+
+    .level-box,
+    .score-box {
+      background-color: #fffdf7;
+      border: 2px solid #4a3447;
+      border-radius: 8px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      color: #4a3447;
+      box-shadow: 0 2px 0 #c7ebd9;
+      white-space: nowrap;
+    }
+
+    .level-box span {
+      color: #8a5cd6;
+      margin-left: 2px;
+    }
+
+    .score-box span {
+      color: #e65c9c;
+      margin-left: 3px;
+    }
+
+    .hud-btn {
+      background-color: #fffdf7;
+      color: #4a3447;
+      border: 2px solid #4a3447;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 900;
+      font-family: inherit;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #4a3447;
+      white-space: nowrap;
+      transition: background-color 0.12s ease, transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .hud-btn:hover {
+      background-color: #ff99c8;
+      color: #ffffff;
+    }
+
+    .hud-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #4a3447;
+    }
+
+    /* ==========================================
+       スマホ向け左右操作ボタン
+       ========================================== */
+    #mobile-controls {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .ctrl-btn {
+      flex: 1;
+      height: 54px;
+      background-color: #fffdf7;
+      color: #4a3447;
+      border: 3px solid #4a3447;
+      border-radius: 14px;
+      font-size: 22px;
+      font-weight: 900;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      box-shadow:
+        inset 0 3px 0 #f2e5ff,
+        0 4px 0 #4a3447;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.08s ease;
+    }
+
+    .ctrl-btn .ctrl-label {
+      font-size: 12px;
+      letter-spacing: 1px;
+    }
+
+    .ctrl-btn:active,
+    .ctrl-btn.pressed {
+      background-color: #ffc4e1;
+      transform: translateY(3px);
+      box-shadow:
+        inset 0 2px 0 #ff99c8,
+        0 1px 0 #4a3447;
+    }
+
+    /* ==========================================
+       スタート・ゲームオーバー・クリア オーバーレイ
+       ========================================== */
+    #overlay {
+      position: absolute;
+      top: 52px;
+      left: 0;
+      width: 100%;
+      height: calc(100% - 52px);
+      background: rgba(255, 246, 232, 0.78);
+      backdrop-filter: blur(3px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 20;
+      transition: opacity 0.2s ease;
+    }
+
+    #overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* イラストの「きせかえ」パネル風ダイアログ */
+    .pixel-dialog {
+      position: relative;
+      width: 100%;
+      max-width: 320px;
+      background-color: #fff6e8;
+      border: 3px solid #4a3447;
+      border-radius: 14px;
+      padding: 28px 20px 22px;
+      text-align: center;
+      box-shadow:
+        inset 0 0 0 3px #f2e5ff,
+        0 6px 0 #d3b3f6,
+        0 10px 20px rgba(74, 52, 71, 0.18);
+    }
+
+    /* 上部のピンクバッジ */
+    .dialog-badge {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: #ff99c8;
+      color: #ffffff;
+      border: 2px solid #4a3447;
+      border-radius: 999px;
+      padding: 3px 16px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      white-space: nowrap;
+      box-shadow: 0 2px 0 #4a3447;
+    }
+
+    .mascot-row {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 14px;
+      margin-bottom: 10px;
+    }
+
+    #overlay-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      line-height: 1.35;
+      color: #4a3447;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 0 #ffc4e1;
+      white-space: nowrap;
+    }
+
+    #overlay-sub {
+      font-size: 13px;
+      color: #6b5267;
+      margin-bottom: 20px;
+      line-height: 1.7;
+      font-weight: 700;
+    }
+
+    .final-score-pill {
+      display: inline-block;
+      margin-top: 8px;
+      background-color: #fffdf7;
+      border: 2px solid #4a3447;
+      border-radius: 10px;
+      padding: 4px 18px;
+      font-size: 22px;
+      font-weight: 900;
+      color: #e65c9c;
+      box-shadow: 0 3px 0 #ffd1a9;
+    }
+
+    .main-btn {
+      background-color: #ff99c8;
+      color: #ffffff;
+      border: 3px solid #4a3447;
+      border-radius: 12px;
+      padding: 11px 32px;
+      font-size: 16px;
+      font-weight: 900;
+      font-family: inherit;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      box-shadow:
+        inset 0 3px 0 #ffc4e1,
+        0 4px 0 #4a3447;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+    }
+
+    .main-btn:hover {
+      background-color: #ff80ba;
+    }
+
+    .main-btn:active {
+      transform: translateY(3px);
+      box-shadow:
+        inset 0 2px 0 #ffc4e1,
+        0 1px 0 #4a3447;
+    }
+
+    .control-hint {
+      margin-top: 14px;
+      font-size: 11px;
+      color: #8c7088;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-wrapper">
+    <div id="game-container">
+      <!-- 画面上部HUD：ライフ(💗×3)・レベル表示・スコア表示・リトライボタン -->
+      <div id="hud">
+        <div class="hud-left">
+          <div id="heart-icons" class="heart-icons" aria-label="ライフ">
+            <!-- JSで3つのドット絵ハートSVGを生成 -->
+          </div>
+          <div class="level-box">LV:<span id="level-value">1</span></div>
+          <div class="score-box">SCORE:<span id="score-value">0</span></div>
+        </div>
+        <button id="hud-retry-btn" class="hud-btn" type="button">リトライ</button>
+      </div>
+
+      <!-- 描画用Canvas (400x600) -->
+      <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+      <!-- スタート / ゲームオーバー / クリア オーバーレイ -->
+      <div id="overlay">
+        <div class="pixel-dialog">
+          <div id="dialog-badge" class="dialog-badge">PIXEL DIARY</div>
+
+          <!-- ひよこ＆くまのドット絵マスコット（インラインSVG） -->
+          <div class="mascot-row" aria-hidden="true">
+            <!-- ミニひよこ -->
+            <svg width="32" height="30" viewBox="0 0 11 10" shape-rendering="crispEdges">
+              <rect x="4" y="0" width="3" height="1" fill="#4a3447"/>
+              <rect x="2" y="1" width="2" height="1" fill="#4a3447"/>
+              <rect x="4" y="1" width="3" height="1" fill="#ffe169"/>
+              <rect x="7" y="1" width="2" height="1" fill="#4a3447"/>
+              <rect x="1" y="2" width="1" height="5" fill="#4a3447"/>
+              <rect x="2" y="2" width="7" height="5" fill="#ffe169"/>
+              <rect x="3" y="2" width="2" height="1" fill="#fff3b0"/>
+              <rect x="9" y="2" width="1" height="5" fill="#4a3447"/>
+              <rect x="3" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="7" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="5" y="4" width="1" height="1" fill="#ff9e44"/>
+              <rect x="2" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="8" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="2" y="7" width="7" height="1" fill="#4a3447"/>
+              <rect x="3" y="8" width="1" height="1" fill="#ff9e44"/>
+              <rect x="7" y="8" width="1" height="1" fill="#ff9e44"/>
+            </svg>
+            <!-- ミニくま -->
+            <svg width="36" height="32" viewBox="0 0 12 11" shape-rendering="crispEdges">
+              <rect x="1" y="0" width="2" height="1" fill="#4a3447"/>
+              <rect x="9" y="0" width="2" height="1" fill="#4a3447"/>
+              <rect x="0" y="1" width="1" height="2" fill="#4a3447"/>
+              <rect x="1" y="1" width="2" height="2" fill="#d9a077"/>
+              <rect x="3" y="1" width="6" height="1" fill="#4a3447"/>
+              <rect x="9" y="1" width="2" height="2" fill="#d9a077"/>
+              <rect x="11" y="1" width="1" height="2" fill="#4a3447"/>
+              <rect x="1" y="2" width="10" height="6" fill="#d9a077"/>
+              <rect x="1" y="3" width="1" height="5" fill="#4a3447"/>
+              <rect x="10" y="3" width="1" height="5" fill="#4a3447"/>
+              <rect x="3" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="8" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="4" y="5" width="4" height="2" fill="#fff6e8"/>
+              <rect x="5" y="5" width="2" height="1" fill="#4a3447"/>
+              <rect x="2" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="9" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="2" y="8" width="8" height="1" fill="#4a3447"/>
+            </svg>
+          </div>
+
+          <div id="overlay-title">パステル ブロック崩し</div>
+          <div id="overlay-sub">
+            矢印キー（← / →）や下のボタンで操作<br>
+            かわいいブロックをぜんぶ消そう！<br><br>お世話になりました ^_^
+          </div>
+          <button id="action-btn" class="main-btn" type="button">スタート</button>
+          <div class="control-hint">※ ドラッグ・タッチ操作にも対応</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- スマホ向け左右移動ボタン -->
+    <div id="mobile-controls" aria-label="移動コントローラー">
+      <button id="btn-left" class="ctrl-btn" type="button" aria-label="左へ移動">
+        ◀ <span class="ctrl-label">ひだり</span>
+      </button>
+      <button id="btn-right" class="ctrl-btn" type="button" aria-label="右へ移動">
+        <span class="ctrl-label">みぎ</span> ▶
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ==========================================
+      // DOM要素と基本定数
+      // ==========================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const heartIconsEl = document.getElementById('heart-icons');
+      const levelEl = document.getElementById('level-value');
+      const scoreEl = document.getElementById('score-value');
+      const overlay = document.getElementById('overlay');
+      const dialogBadge = document.getElementById('dialog-badge');
+      const overlayTitle = document.getElementById('overlay-title');
+      const overlaySub = document.getElementById('overlay-sub');
+      const actionBtn = document.getElementById('action-btn');
+      const hudRetryBtn = document.getElementById('hud-retry-btn');
+      const btnLeft = document.getElementById('btn-left');
+      const btnRight = document.getElementById('btn-right');
+
+      const WIDTH = canvas.width;   // 400
+      const HEIGHT = canvas.height; // 600
+      const HUD_HEIGHT = 52;
+      const MAX_LIVES = 3;
+
+      // カラーパレット定義（イラスト準拠）
+      const COLORS = {
+        creamBg: '#FFF6E8',
+        outline: '#4A3447',
+        lavender: '#D4B5F7',
+        lavenderLight: '#EBE0FF',
+        lavenderBorder: '#D3B3F6',
+        lavenderPale: '#F2E5FF',
+        mintSoft: '#C7EBD9',
+        pink: '#FF99C8',
+        pinkLight: '#FFC4E1',
+        peach: '#FFD1A9',
+        peachLight: '#FFE8D4',
+        mint: '#A8E6CF',
+        mintLight: '#D4F5E9',
+        chickYellow: '#FFE169',
+        chickLight: '#FFF3B0',
+        bearBrown: '#D9A077',
+        bearLight: '#F0CBB0',
+        sparkle: '#FFD166',
+        heartSoft: '#FF94C2'
+      };
+
+      // ドット絵ハートSVGテンプレート（ライフ表示用）
+      const HEART_SVG_HTML = `
+        <svg class="heart-svg" width="16" height="14" viewBox="0 0 10 9" shape-rendering="crispEdges">
+          <rect x="2" y="0" width="2" height="1" fill="#4a3447"/>
+          <rect x="6" y="0" width="2" height="1" fill="#4a3447"/>
+          <rect x="1" y="1" width="1" height="1" fill="#4a3447"/>
+          <rect x="2" y="1" width="2" height="1" fill="#ffc4e1"/>
+          <rect x="4" y="1" width="2" height="1" fill="#4a3447"/>
+          <rect x="6" y="1" width="2" height="1" fill="#ff99c8"/>
+          <rect x="8" y="1" width="1" height="1" fill="#4a3447"/>
+          <rect x="0" y="2" width="1" height="3" fill="#4a3447"/>
+          <rect x="1" y="2" width="8" height="2" fill="#ff99c8"/>
+          <rect x="2" y="2" width="1" height="1" fill="#ffffff"/>
+          <rect x="9" y="2" width="1" height="3" fill="#4a3447"/>
+          <rect x="1" y="4" width="8" height="1" fill="#ff80ba"/>
+          <rect x="1" y="5" width="1" height="1" fill="#4a3447"/>
+          <rect x="2" y="5" width="6" height="1" fill="#ff80ba"/>
+          <rect x="8" y="5" width="1" height="1" fill="#4a3447"/>
+          <rect x="2" y="6" width="1" height="1" fill="#4a3447"/>
+          <rect x="3" y="6" width="4" height="1" fill="#ff80ba"/>
+          <rect x="7" y="6" width="1" height="1" fill="#4a3447"/>
+          <rect x="3" y="7" width="1" height="1" fill="#4a3447"/>
+          <rect x="4" y="7" width="2" height="1" fill="#ff80ba"/>
+          <rect x="6" y="7" width="1" height="1" fill="#4a3447"/>
+          <rect x="4" y="8" width="2" height="1" fill="#4a3447"/>
+        </svg>
+      `;
+
+      // ==========================================
+      // Web Audio API 8bitチップチューン効果音エンジン
+      // ==========================================
+      class ChiptuneSound {
+        constructor() {
+          this.ctx = null;
+        }
+
+        // ユーザー操作時にAudioContextを初期化・再開
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (err) {
+            console.warn('Web Audio API init error:', err);
+          }
+        }
+
+        // レトロ8bit風の単音再生
+        playNote(freq, type, duration, volume = 0.1, freqEnd = null, delay = 0) {
+          if (!this.ctx) return;
+          try {
+            const start = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, start);
+            if (freqEnd !== null) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(1,freqEnd), start+duration);
+            }
+            gain.gain.setValueAtTime(volume,start);
+            gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(start); osc.stop(start+duration);
+          } catch(err) { console.warn(err); }
+        }
+      }
+      const sound = new ChiptuneSound();
+      let level=1, score=0, lives=MAX_LIVES, state='ready', blocks=[], particles=[];
+      let paddle={x:155,y:555,w:90,h:14}, ball={x:200,y:540,vx:3,vy:-4,r:6};
+      const keys={left:false,right:false};
+      const palette=[COLORS.pink,COLORS.lavender,COLORS.mint,COLORS.peach,COLORS.chickYellow,COLORS.bearBrown];
+      function hud(){
+        levelEl.textContent=level; scoreEl.textContent=score;
+        heartIconsEl.innerHTML=HEART_SVG_HTML.repeat(MAX_LIVES);
+        [...heartIconsEl.children].forEach((el,i)=>el.classList.toggle('lost',i>=lives));
+      }
+      function resetBall(){paddle.w=Math.max(58,90-(level-1)*5); paddle.x=(WIDTH-paddle.w)/2; ball.x=WIDTH/2;ball.y=paddle.y-12; const speed=Math.min(8,4.7+(level-1)*0.5);ball.vx=speed*0.55;ball.vy=-speed*Math.sqrt(1-0.55**2);}
+      function makeBlocks(){blocks=[]; particles=[];const rows=Math.min(8,4+level);for(let r=0;r<rows;r++)for(let c=0;c<7;c++)blocks.push({x:13+c*54,y:76+r*30,w:50,h:25,color:palette[r%palette.length],kind:(r+c)%7===0?'chick':(r+c)%7===3?'bear':'plain'});}
+      function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+      function draw(){rect(0,0,WIDTH,HEIGHT,COLORS.creamBg);for(let y=60;y<HEIGHT;y+=16)for(let x=8;x<WIDTH;x+=16)rect(x,y,2,2,COLORS.lavenderPale);
+        for(const b of blocks){rect(b.x,b.y,b.w,b.h,COLORS.outline);rect(b.x+2,b.y+2,b.w-4,b.h-4,b.color);rect(b.x+4,b.y+4,b.w-8,3,'#ffffff88');if(b.kind!=='plain'){let x=b.x+19,y=b.y+7; if(b.kind==='bear'){rect(x-3,y-3,5,5,COLORS.outline);rect(x+10,y-3,5,5,COLORS.outline);}rect(x-2,y,16,12,COLORS.outline);rect(x,y+2,12,8,b.kind==='bear'?COLORS.bearBrown:COLORS.chickYellow);rect(x+2,y+4,2,2,COLORS.outline);rect(x+8,y+4,2,2,COLORS.outline);rect(x+5,y+7,3,2,b.kind==='bear'?COLORS.outline:'#ff9e44');}}
+        rect(paddle.x,paddle.y,paddle.w,paddle.h,COLORS.outline);rect(paddle.x+2,paddle.y+2,paddle.w-4,paddle.h-4,COLORS.pink);rect(paddle.x+5,paddle.y+3,paddle.w-10,3,COLORS.pinkLight);
+        rect(ball.x-6,ball.y-4,12,8,COLORS.outline);rect(ball.x-4,ball.y-6,8,12,COLORS.outline);rect(ball.x-4,ball.y-4,8,8,COLORS.chickYellow);rect(ball.x-3,ball.y-3,3,3,'#fff');
+        for(const p of particles)rect(p.x,p.y,3,3,p.color);
+      }
+      function show(title,sub,label,badge){overlayTitle.textContent=title;overlaySub.innerHTML=sub;actionBtn.textContent=label;dialogBadge.textContent=badge;overlay.classList.remove('hidden');}
+      function start(){sound.init();level=1;score=0;lives=MAX_LIVES;makeBlocks();resetBall();hud();state='playing';overlay.classList.add('hidden');}
+      function advance(){level++;makeBlocks();resetBall();hud();state='playing';overlay.classList.add('hidden');}
+      function move(x){paddle.x=Math.max(0,Math.min(WIDTH-paddle.w,x));}
+      function update(dt){if(state!=='playing')return;if(keys.left)move(paddle.x-6*dt);if(keys.right)move(paddle.x+6*dt);
+        const steps=Math.max(1,Math.ceil(dt*2));for(let i=0;i<steps;i++){let oldX=ball.x,oldY=ball.y;ball.x+=ball.vx*dt/steps;ball.y+=ball.vy*dt/steps;
+          if(ball.x<ball.r){ball.x=ball.r;ball.vx=Math.abs(ball.vx);}if(ball.x>WIDTH-ball.r){ball.x=WIDTH-ball.r;ball.vx=-Math.abs(ball.vx);}if(ball.y<HUD_HEIGHT+ball.r){ball.y=HUD_HEIGHT+ball.r;ball.vy=Math.abs(ball.vy);}
+          if(ball.vy>0&&oldY+ball.r<=paddle.y&&ball.y+ball.r>=paddle.y&&ball.x+ball.r>=paddle.x&&ball.x-ball.r<=paddle.x+paddle.w){let t=Math.max(-1,Math.min(1,(ball.x-paddle.x-paddle.w/2)/(paddle.w/2)));let speed=Math.hypot(ball.vx,ball.vy);ball.vx=speed*Math.sin(t*1.05);ball.vy=-speed*Math.cos(t*1.05);ball.y=paddle.y-ball.r;sound.playNote(440,'square',0.07,0.04,650);}
+          const hit=blocks.findIndex(b=>ball.x+ball.r>b.x&&ball.x-ball.r<b.x+b.w&&ball.y+ball.r>b.y&&ball.y-ball.r<b.y+b.h);if(hit>=0){let b=blocks.splice(hit,1)[0];if(oldY+ball.r<=b.y||oldY-ball.r>=b.y+b.h){ball.vy=-ball.vy;ball.y=oldY;}else{ball.vx=-ball.vx;ball.x=oldX;}score+=10;hud();sound.playNote(660,'square',0.09,0.04,880);for(let j=0;j<8;j++)particles.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:22,color:b.color});if(!blocks.length){state='clear';show('ステージクリア！','ぜんぶ消せたよ！<br>スコア：'+score+'<br><br>ありがとうございました ^_^','次のレベル','CLEAR!');return;}}
+          if(ball.y-ball.r>HEIGHT){lives--;hud();sound.playNote(220,'triangle',0.25,0.08,90);if(lives<=0){state='over';show('ゲームオーバー','スコア<br><span class="final-score-pill">'+score+'</span><br><br>ありがとうございました ^_^','もう一度','GAME OVER');}else{resetBall();state='serve';show('もう一度！','残りライフ：'+lives,'つづける','TRY AGAIN');}return;}
+        }particles=particles.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;return p.life>0;});
+      }
+      actionBtn.addEventListener('click',()=>{sound.init();if(state==='clear')advance();else if(state==='serve'){state='playing';overlay.classList.add('hidden');}else start();});hudRetryBtn.addEventListener('click',start);
+      window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();keys[e.key==='ArrowLeft'?'left':'right']=true;}});window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')keys[e.key==='ArrowLeft'?'left':'right']=false;});
+      function bindButton(el,key){el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);keys[key]=true;el.classList.add('pressed');});for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,()=>{keys[key]=false;el.classList.remove('pressed');});}bindButton(btnLeft,'left');bindButton(btnRight,'right');window.addEventListener('blur',()=>{keys.left=keys.right=false;btnLeft.classList.remove('pressed');btnRight.classList.remove('pressed');});
+      function drag(e){const r=canvas.getBoundingClientRect();move((e.clientX-r.left)*WIDTH/r.width-paddle.w/2);}canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);drag(e);});canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')drag(e);});
+      makeBlocks();resetBall();hud();draw();let last=0;function frame(t){const dt=last?Math.min(2,(t-last)/16.667):1;last=t;update(dt);draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
